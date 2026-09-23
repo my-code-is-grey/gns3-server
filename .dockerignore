@@ -55,3 +55,6 @@ venv/
 
 # Editor backup files
 *~
+
+# Documentation (not needed in the image)
+docs/
