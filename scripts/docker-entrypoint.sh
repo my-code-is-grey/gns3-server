@@ -56,6 +56,21 @@ ensure_forward_accept() {
         || "$ipt" -I FORWARD -o "$1" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 }
 
+# ensure_input_accept BRIDGE — the host INPUT chain policy may be DROP (ufw), which
+# would stop DHCP and DNS requests from ever reaching dnsmasq on the bridge. Same
+# rules libvirt installs for virbr0.
+ensure_input_accept() {
+    ipt=iptables
+    if iptables-legacy -S INPUT 2>/dev/null | grep -q -- '-j ufw\|-j DOCKER'; then
+        ipt=iptables-legacy
+    fi
+    for spec in "-p udp --dport 67" "-p udp --dport 53" "-p tcp --dport 53"; do
+        # shellcheck disable=SC2086  # $spec is a fixed list of flags
+        "$ipt" -C INPUT -i "$1" $spec -j ACCEPT 2>/dev/null \
+            || "$ipt" -I INPUT -i "$1" $spec -j ACCEPT
+    done
+}
+
 # subnet_parts CIDR — sets net, prefix, gateway, first, last for a /24.
 subnet_parts() {
     net="${1%/*}"
@@ -138,6 +153,7 @@ if [ "$GNS3_NAT" = "1" ]; then
 
     ensure_masquerade "$GNS3_NAT_SUBNET" "$GNS3_NAT_BRIDGE"
     ensure_forward_accept "$GNS3_NAT_BRIDGE"
+    ensure_input_accept "$GNS3_NAT_BRIDGE"
 fi
 
 # --- 5. run gns3server, stop the daemon after it ---------------------------------
